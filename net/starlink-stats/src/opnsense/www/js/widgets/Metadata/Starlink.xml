@@ -1,0 +1,19 @@
+<metadata>
+    <starlink>
+        <filename>Starlink.js</filename>
+        <link>/ui/starlink</link>
+        <endpoints>
+            <endpoint>/api/starlink/status/*</endpoint>
+        </endpoints>
+        <translations>
+            <title>Starlink</title>
+            <status>Status</status>
+            <latency>Latency (p50/p95, 5m)</latency>
+            <loss>Loss (5m)</loss>
+            <obstruction>Obstruction (current/max15m)</obstruction>
+            <throughput>Throughput (down/up)</throughput>
+            <outages>Outages (15m)</outages>
+            <nodata>N/A</nodata>
+        </translations>
+    </starlink>
+</metadata>

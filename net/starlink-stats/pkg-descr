@@ -1,0 +1,2 @@
+OPNsense Starlink plugin for telemetry collection through a bundled collector,
+SQLite-backed retention, API endpoints, and dashboard widget.

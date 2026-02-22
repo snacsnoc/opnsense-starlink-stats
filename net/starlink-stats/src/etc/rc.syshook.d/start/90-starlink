@@ -1,0 +1,3 @@
+#!/bin/sh
+
+/usr/local/sbin/configctl starlink start >/dev/null 2>&1 || true

@@ -1,0 +1,23 @@
+<model>
+    <mount>//OPNsense/Starlink</mount>
+    <version>1.0.0</version>
+    <description>Starlink plugin settings</description>
+    <items>
+        <general>
+            <enabled type="BooleanField">
+                <default>1</default>
+                <Required>Y</Required>
+            </enabled>
+            <dish_host type="TextField">
+                <default>192.168.100.1</default>
+                <Required>Y</Required>
+            </dish_host>
+            <poll_interval type="IntegerField">
+                <default>5</default>
+                <MinimumValue>1</MinimumValue>
+                <MaximumValue>60</MaximumValue>
+                <Required>Y</Required>
+            </poll_interval>
+        </general>
+    </items>
+</model>
