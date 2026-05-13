@@ -18,7 +18,10 @@ class StatusController extends ApiControllerBase
         try {
             return $this->collectStatus();
         } catch (\Throwable $e) {
-            return $this->emptyStatusPayload();
+            return array_merge($this->emptyStatusPayload(), [
+                'db_readable' => false,
+                'db_error' => $e->getMessage(),
+            ]);
         }
     }
 
@@ -160,9 +163,13 @@ class StatusController extends ApiControllerBase
 
     private function collectStatus(): array
     {
-        $db = $this->openDbOrNull();
+        $dbError = null;
+        $db = $this->openDbOrNull($dbError);
         if ($db === null) {
-            return $this->emptyStatusPayload();
+            return array_merge($this->emptyStatusPayload(), [
+                'db_readable' => false,
+                'db_error' => $dbError,
+            ]);
         }
 
         $nowTs = time();
@@ -209,26 +216,33 @@ class StatusController extends ApiControllerBase
             'latest' => $latest,
             'aggregates' => $aggregates,
             'details' => $details,
+            'db_readable' => true,
+            'db_error' => null,
         ];
     }
 
-    private function openDbOrNull(): ?\SQLite3
+    private function openDbOrNull(?string &$error = null): ?\SQLite3
     {
         if ($this->dbPath === '') {
+            $error = 'Database path is empty';
             return null;
         }
         if (!is_file($this->dbPath)) {
+            $error = 'Database file not found: ' . $this->dbPath;
             return null;
         }
         if (!is_readable($this->dbPath)) {
+            $error = 'Database file not readable by web server: ' . $this->dbPath;
             return null;
         }
 
         try {
             $db = new \SQLite3($this->dbPath, SQLITE3_OPEN_READONLY);
             $db->enableExceptions(true);
+            $db->exec("PRAGMA journal_mode=WAL");
             return $db;
         } catch (\Throwable $e) {
+            $error = $e->getMessage();
             return null;
         }
     }
