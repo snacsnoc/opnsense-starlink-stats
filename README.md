@@ -1,15 +1,18 @@
 # opnsense-starlink-stats
 
 Starlink telemetry plugin for OPNsense. A dashboard widget and status summary page for telemetry from your Starlink dish over gRPC via the bundled Go collector.
-![os-starlink-stats dashboard widget](https://geekness.eu/sites/default/files/os-starlink-stats-opnsense-screenshot-v0.1-resized.png)
 
+
+![os-starlink-stats plugin page](https://geekness.eu/sites/default/files/os-starlink-stats-opnsense-screenshot-ui2-v0.2.jpg)
+
+![os-starlink-stats dashboard widget](https://geekness.eu/sites/default/files/os-starlink-stats-opnsense-screenshot-v0.1-resized.png)
 ## Plugin 
 
-- Adds a main dashboard widget with status, latency, loss, obstruction, throughput, and outage summary stats - stats you already view in the Starlink app
+- Main dashboard widget with status, latency, loss, obstruction, throughput, and outage summary stats - stats you already view in the Starlink app
 - Adds `/ui/starlink` status page summary 
 - API endpoints for status + outages
 - Service controls on `/ui/starlink`  for the collector (enable/disable/start/stop/restart)
-- SQLite-stored rolling metrics + outage lifecycle via the `starlink-cli/cmd/opnsense-collector` Go collector daemon
+- Rolling metrics + outage lifecycle in SQLite via the `starlink-cli/cmd/opnsense-collector` Go collector daemon
 
 ## Requirements
 
@@ -29,13 +32,15 @@ cd ./opnsense-starlink-stats
 
 Output package:
 
-- `/your/path/opnsense-tools/plugins/net/starlink-stats/work/pkg/os-starlink-stats-0.1.pkg`
+- `/your/path/opnsense-tools/plugins/net/starlink-stats/work/pkg/os-starlink-stats-0.2.pkg`
 
 ## Install on OPNsense
 
+Install the latest release from the [Releases](https://github.com/snacsnoc/opnsense-starlink-stats/releases) page or compile yourself:
+
 ```bash
-scp /path/to/os-starlink-stats-0.1.pkg admin@your-opnsense-box:/tmp
-pkg add -f /tmp/os-starlink-stats-0.1.pkg
+scp /path/to/os-starlink-stats-0.2.pkg admin@your-opnsense-box:/tmp
+pkg add -f /tmp/os-starlink-stats-0.2.pkg
 service configd restart
 configctl starlink start
 configctl starlink status
