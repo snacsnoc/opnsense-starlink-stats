@@ -1,6 +1,7 @@
 etc/rc.syshook.d/start/90-starlink
 opnsense/scripts/starlink/collector_go.sh
 opnsense/scripts/starlink/starlink-collector.freebsd-amd64
+opnsense/scripts/starlink/starlink-service.sh
 opnsense/service/conf/actions.d/actions_starlink.conf
 opnsense/mvc/app/controllers/OPNsense/Starlink/Api/StatusController.php
 opnsense/mvc/app/controllers/OPNsense/Starlink/IndexController.php
