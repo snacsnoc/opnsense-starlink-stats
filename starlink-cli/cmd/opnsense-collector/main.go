@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -128,6 +129,9 @@ func run(cfg config) error {
 	}
 	if err := initDB(cfg.DBPath); err != nil {
 		return err
+	}
+	if err := setDBPermissions(cfg.DBPath); err != nil {
+		log.Printf("warning: could not set db permissions for www group: %v", err)
 	}
 
 	for {
@@ -412,9 +416,42 @@ CREATE TABLE IF NOT EXISTS details (
   history_samples_json TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_details_ts ON details(timestamp);
+PRAGMA journal_mode=WAL;
 `
 	_, err := runSQLite(dbPath, sql)
 	return err
+}
+
+func setDBPermissions(dbPath string) error {
+	group, err := user.LookupGroup("www")
+	if err != nil {
+		return fmt.Errorf("lookup www group: %w", err)
+	}
+	gid, err := strconv.Atoi(group.Gid)
+	if err != nil {
+		return fmt.Errorf("parse www gid: %w", err)
+	}
+
+	dbDir := filepath.Dir(dbPath)
+	if err := os.Chown(dbDir, -1, gid); err != nil {
+		return fmt.Errorf("chown db dir: %w", err)
+	}
+	if err := os.Chmod(dbDir, 0o2750); err != nil {
+		return fmt.Errorf("chmod db dir: %w", err)
+	}
+
+	for _, path := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
+		if _, err := os.Stat(path); err != nil {
+			continue
+		}
+		if err := os.Chown(path, -1, gid); err != nil {
+			return fmt.Errorf("chown %s: %w", path, err)
+		}
+		if err := os.Chmod(path, 0o640); err != nil {
+			return fmt.Errorf("chmod %s: %w", path, err)
+		}
+	}
+	return nil
 }
 
 func writeSample(dbPath string, s sample) error {
