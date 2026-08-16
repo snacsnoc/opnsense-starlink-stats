@@ -9,6 +9,7 @@ class IndexController extends OPNsenseIndexController
     public function indexAction(): array
     {
         $this->view->pick('OPNsense/Starlink/index');
+        $this->view->generalForm = $this->getForm('general');
         return [];
     }
 }

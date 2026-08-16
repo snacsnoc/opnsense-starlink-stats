@@ -4,7 +4,10 @@ opnsense/scripts/starlink/starlink-collector.freebsd-amd64
 opnsense/scripts/starlink/starlink-service.sh
 opnsense/service/conf/actions.d/actions_starlink.conf
 opnsense/mvc/app/controllers/OPNsense/Starlink/Api/StatusController.php
+opnsense/mvc/app/controllers/OPNsense/Starlink/Api/SettingsController.php
 opnsense/mvc/app/controllers/OPNsense/Starlink/IndexController.php
+opnsense/mvc/app/controllers/OPNsense/Starlink/forms/general.xml
+opnsense/mvc/app/models/OPNsense/Starlink/Starlink.php
 opnsense/mvc/app/models/OPNsense/Starlink/Starlink.xml
 opnsense/mvc/app/views/OPNsense/Starlink/index.volt
 opnsense/www/js/widgets/Starlink.js

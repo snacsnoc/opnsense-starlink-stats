@@ -21,6 +21,18 @@
 </div>
 
 <div class="content-box sl-box">
+  <h2>Collector Settings</h2>
+  <p>These settings are stored in OPNsense configuration and apply when the collector starts or restarts.</p>
+  <div class="table-responsive">
+    {{ partial("layout_partials/base_form", ['fields': generalForm, 'id': 'frm_GeneralSettings']) }}
+  </div>
+  <p>
+    <button id="sl-settings-save" class="btn btn-primary btn-xs" type="button">Save and Restart Collector</button>
+    <span id="sl-settings-msg" style="margin-left:8px;"></span>
+  </p>
+</div>
+
+<div class="content-box sl-box">
   <h2>Collector Service</h2>
   <p>
     Enable controls boot auto-start. Start/stop/restart controls the live collector process.
@@ -142,6 +154,8 @@
   const serviceMsgEl = document.getElementById('sl-service-msg');
   const runningEl = document.getElementById('sl-running');
   const pidEl = document.getElementById('sl-pid');
+  const settingsSaveBtn = document.getElementById('sl-settings-save');
+  const settingsMsgEl = document.getElementById('sl-settings-msg');
 
   async function refreshStatus() {
     try {
@@ -255,6 +269,22 @@
     return data;
   }
 
+  function callMutation(path) {
+    return new Promise((resolve, reject) => {
+      ajaxCall(path, {}, function(data, status) {
+        if (status && status !== 'success') {
+          reject(new Error(getErrorMessage(data, `request failed: ${status}`)));
+          return;
+        }
+        if (!isObject(data)) {
+          reject(new Error(`non-JSON response from ${path}`));
+          return;
+        }
+        resolve(data);
+      });
+    });
+  }
+
   function pretty(value) {
     if (!isObject(value) && !Array.isArray(value)) {
       return NO_DATA;
@@ -300,7 +330,7 @@
     clearBtn.disabled = true;
     clearMsgEl.textContent = 'Clearing...';
     try {
-      const data = await callApiJson('/api/starlink/status/clear');
+      const data = await callMutation('/api/starlink/status/clear');
       if (!isObject(data) || data.status !== 'ok') {
         throw new Error(getErrorMessage(data, 'clear request failed'));
       }
@@ -324,7 +354,7 @@
 
     disableServiceControls(true);
     try {
-      const data = await callApiJson(`/api/starlink/status/${action}`);
+      const data = await callMutation(`/api/starlink/status/${action}`);
       if (!isObject(data) || data.status !== 'ok') {
         throw new Error(getErrorMessage(data, `${action} request failed`));
       }
@@ -358,6 +388,45 @@
     }
     const action = enabledToggleEl.checked ? 'enable' : 'disable';
     await callServiceAction(action, 'Applying...');
+  }
+
+  function saveSettings() {
+    if (!settingsSaveBtn || !settingsMsgEl) {
+      return;
+    }
+    settingsSaveBtn.disabled = true;
+    settingsMsgEl.textContent = 'Saving...';
+    saveFormToEndpoint(
+      '/api/starlink/settings/set',
+      'frm_GeneralSettings',
+      function(data) {
+        if (!isObject(data) || data.result !== 'saved') {
+          settingsMsgEl.textContent = getErrorMessage(data, 'Settings were not saved.');
+          settingsSaveBtn.disabled = false;
+          return;
+        }
+        settingsMsgEl.textContent = 'Saved. Restarting collector...';
+        callMutation('/api/starlink/status/restart').then(function(restartData) {
+          if (restartData.status !== 'ok') {
+            throw new Error(getErrorMessage(restartData, 'Collector restart failed.'));
+          }
+          settingsMsgEl.textContent = 'Saved and collector restarted.';
+          refreshService();
+        }).catch(function(error) {
+          settingsMsgEl.textContent = `Saved, but restart failed: ${error.message}`;
+        }).finally(function() {
+          settingsSaveBtn.disabled = false;
+        });
+      },
+      false,
+      function(data, status) {
+        settingsSaveBtn.disabled = false;
+        settingsMsgEl.textContent = getErrorMessage(
+          data,
+          status ? `Settings save failed: ${status}` : 'Settings save failed.'
+        );
+      }
+    );
   }
 
   function fmtNumber(value, digits = 2) {
@@ -446,5 +515,9 @@
   if (restartBtnEl) {
     restartBtnEl.addEventListener('click', () => callServiceAction('restart', 'Restarting...'));
   }
+  if (settingsSaveBtn) {
+    settingsSaveBtn.addEventListener('click', saveSettings);
+  }
+  mapDataToFormUI({'frm_GeneralSettings': '/api/starlink/settings/get'});
 })();
 </script>

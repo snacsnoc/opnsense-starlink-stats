@@ -1,0 +1,14 @@
+<form>
+    <field>
+        <id>starlink.general.dish_host</id>
+        <label>Dish host</label>
+        <type>text</type>
+        <help>Dish hostname or address, optionally including the gRPC port.</help>
+    </field>
+    <field>
+        <id>starlink.general.poll_interval</id>
+        <label>Poll interval</label>
+        <type>text</type>
+        <help>Seconds between polls (1–60). Changes apply after restarting the collector.</help>
+    </field>
+</form>

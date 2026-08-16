@@ -61,6 +61,10 @@ class StatusController extends ApiControllerBase
 
     public function clearAction(): array
     {
+        if (!$this->request->isPost()) {
+            return $this->methodNotAllowedPayload();
+        }
+
         $this->runConfigctl('stop');
 
         $db = $this->openDbReadWriteOrNull();
@@ -110,21 +114,34 @@ class StatusController extends ApiControllerBase
 
     public function startAction(): array
     {
+        if (!$this->request->isPost()) {
+            return $this->methodNotAllowedPayload();
+        }
         return $this->runServiceAction('start', 'Collector start requested.');
     }
 
     public function stopAction(): array
     {
+        if (!$this->request->isPost()) {
+            return $this->methodNotAllowedPayload();
+        }
         return $this->runServiceAction('stop', 'Collector stop requested.');
     }
 
     public function restartAction(): array
     {
+        if (!$this->request->isPost()) {
+            return $this->methodNotAllowedPayload();
+        }
         return $this->runServiceAction('restart', 'Collector restart requested.');
     }
 
     public function enableAction(): array
     {
+        if (!$this->request->isPost()) {
+            return $this->methodNotAllowedPayload();
+        }
+
         $enable = $this->runConfigctl('enable');
         if (!$enable['ok']) {
             return $this->serviceErrorPayload($enable, 'Failed to enable collector.');
@@ -144,6 +161,10 @@ class StatusController extends ApiControllerBase
 
     public function disableAction(): array
     {
+        if (!$this->request->isPost()) {
+            return $this->methodNotAllowedPayload();
+        }
+
         $disable = $this->runConfigctl('disable');
         if (!$disable['ok']) {
             return $this->serviceErrorPayload($disable, 'Failed to disable collector.');
@@ -239,7 +260,6 @@ class StatusController extends ApiControllerBase
         try {
             $db = new \SQLite3($this->dbPath, SQLITE3_OPEN_READONLY);
             $db->enableExceptions(true);
-            $db->exec("PRAGMA journal_mode=WAL");
             return $db;
         } catch (\Throwable $e) {
             $error = $e->getMessage();
@@ -479,6 +499,15 @@ class StatusController extends ApiControllerBase
             'status' => 'ok',
             'message' => $this->firstNonEmptyMessage([$result['output'], $fallbackOkMessage]),
             'service' => $this->serviceStatePayload(),
+        ];
+    }
+
+    private function methodNotAllowedPayload(): array
+    {
+        $this->response->setStatusCode(405, 'Method Not Allowed');
+        return [
+            'status' => 'error',
+            'message' => 'POST required for this action.',
         ];
     }
 

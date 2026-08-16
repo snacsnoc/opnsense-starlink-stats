@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"os/exec"
 	"os/user"
@@ -27,9 +29,12 @@ const (
 	outageWindow15mSec     = 15 * 60
 	historyTailSamples     = 20
 	defaultDBPath          = "/var/db/starlink/starlink.db"
+	defaultConfigPath      = "/conf/config.xml"
 	defaultDishHost        = "192.168.100.1"
 	defaultDishPort        = "9200"
 	defaultIntervalSec     = 5
+	minIntervalSec         = 1
+	maxIntervalSec         = 60
 	defaultGRPCTimeoutSec  = 5
 	defaultSampleRetention = 7 * secondsPerDay
 	defaultOutageRetention = 30 * secondsPerDay
@@ -80,6 +85,7 @@ type detailSnapshot struct {
 
 type config struct {
 	DBPath             string
+	ConfigPath         string
 	Addr               string
 	IntervalSec        int
 	GRPCTimeoutSec     int
@@ -101,6 +107,7 @@ func main() {
 func parseFlags() config {
 	cfg := config{}
 	flag.StringVar(&cfg.DBPath, "db", defaultDBPath, "SQLite DB path")
+	flag.StringVar(&cfg.ConfigPath, "config", defaultConfigPath, "OPNsense config.xml path")
 	flag.StringVar(&cfg.Addr, "addr", defaultDishHost, "Dish host or host:port (port defaults to 9200)")
 	flag.StringVar(&cfg.Addr, "dish-host", defaultDishHost, "Deprecated alias for --addr")
 	flag.IntVar(&cfg.IntervalSec, "interval", defaultIntervalSec, "poll interval in seconds")
@@ -111,12 +118,106 @@ func parseFlags() config {
 	flag.BoolVar(&cfg.EmitJSON, "emit-json", true, "emit normalized sample JSON to stdout")
 	flag.BoolVar(&cfg.Once, "once", false, "collect one sample and exit")
 	flag.Parse()
+
+	addrExplicit := false
+	intervalExplicit := false
+	flag.CommandLine.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "addr", "dish-host":
+			addrExplicit = true
+		case "interval":
+			intervalExplicit = true
+		}
+	})
+	if err := applyOPNsenseSettings(&cfg, addrExplicit, intervalExplicit); err != nil {
+		log.Printf("warning: unable to load OPNsense Starlink settings: %v; using defaults where needed", err)
+	}
 	return cfg
 }
 
+type opnsenseConfigXML struct {
+	Starlink starlinkConfigXML `xml:"OPNsense>Starlink"`
+}
+
+type starlinkConfigXML struct {
+	General starlinkGeneralXML `xml:"general"`
+}
+
+type starlinkGeneralXML struct {
+	DishHost     string `xml:"dish_host"`
+	PollInterval string `xml:"poll_interval"`
+}
+
+func applyOPNsenseSettings(cfg *config, addrExplicit, intervalExplicit bool) error {
+	if strings.TrimSpace(cfg.ConfigPath) == "" {
+		cfg.ConfigPath = defaultConfigPath
+	}
+
+	settings, err := readOPNsenseSettings(cfg.ConfigPath)
+	if err != nil {
+		return err
+	}
+
+	if !addrExplicit && settings.DishHost != "" {
+		if validDishHost(settings.DishHost) {
+			cfg.Addr = settings.DishHost
+		} else {
+			log.Printf("warning: invalid Starlink dish_host %q; using %q", settings.DishHost, defaultDishHost)
+			cfg.Addr = defaultDishHost
+		}
+	}
+	if !intervalExplicit && settings.PollInterval != "" {
+		interval, parseErr := strconv.Atoi(strings.TrimSpace(settings.PollInterval))
+		if parseErr != nil || interval < minIntervalSec || interval > maxIntervalSec {
+			log.Printf("warning: invalid Starlink poll_interval %q; using %d seconds", settings.PollInterval, defaultIntervalSec)
+			cfg.IntervalSec = defaultIntervalSec
+		} else {
+			cfg.IntervalSec = interval
+		}
+	}
+	return nil
+}
+
+func readOPNsenseSettings(path string) (starlinkGeneralXML, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return starlinkGeneralXML{}, err
+	}
+	var document opnsenseConfigXML
+	if err := xml.Unmarshal(data, &document); err != nil {
+		return starlinkGeneralXML{}, fmt.Errorf("parse %s: %w", path, err)
+	}
+	return document.Starlink.General, nil
+}
+
+func validDishHost(value string) bool {
+	host := strings.TrimSpace(value)
+	if host == "" || strings.ContainsAny(host, " \t\r\n/") {
+		return false
+	}
+	if strings.Count(host, ":") == 0 {
+		return true
+	}
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		return net.ParseIP(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")) != nil
+	}
+	if strings.Count(host, ":") > 1 && !strings.HasPrefix(host, "[") {
+		return net.ParseIP(host) != nil
+	}
+	parsedHost, parsedPort, err := net.SplitHostPort(host)
+	if err != nil || parsedHost == "" || parsedPort == "" {
+		return false
+	}
+	port, err := strconv.Atoi(parsedPort)
+	return err == nil && port >= 1 && port <= 65535
+}
+
 func run(cfg config) error {
-	if cfg.IntervalSec < 1 {
-		return fmt.Errorf("interval must be >= 1")
+	if !validDishHost(cfg.Addr) {
+		return fmt.Errorf("dish host is invalid")
+	}
+	if cfg.IntervalSec < minIntervalSec || cfg.IntervalSec > maxIntervalSec {
+		return fmt.Errorf("interval must be between %d and %d seconds", minIntervalSec, maxIntervalSec)
 	}
 	if cfg.GRPCTimeoutSec < 1 {
 		return fmt.Errorf("grpc-timeout-s must be >= 1")
@@ -225,6 +326,15 @@ func normalizeDishAddr(input string) string {
 	if trimmed == "" {
 		return defaultDishHost + ":" + defaultDishPort
 	}
+	if net.ParseIP(trimmed) != nil {
+		return net.JoinHostPort(trimmed, defaultDishPort)
+	}
+	if strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]") {
+		return net.JoinHostPort(strings.TrimSuffix(strings.TrimPrefix(trimmed, "["), "]"), defaultDishPort)
+	}
+	if _, _, err := net.SplitHostPort(trimmed); err == nil {
+		return trimmed
+	}
 	if strings.Contains(trimmed, ":") {
 		return trimmed
 	}
@@ -259,13 +369,19 @@ func mapToSample(statusResp map[string]any, historyResp map[string]any) sample {
 			}
 		}
 	}
+	obstructionPct := numberPercentPtr(obstruction, "fraction_obstructed")
+	if obstructionPct == nil && obstruction != nil {
+		// Keep zero when the stats group is present. ProtoJSON omits an unset
+		// scalar, but group presence confirms that the response included stats.
+		obstructionPct = asPercentPtr(0)
+	}
 
 	var dishState *string
-	if state != "" {
+	if state != "" && state != "unknown" {
 		dishState = strPtr(state)
 	} else {
-		// Newer firmware often omits a stable, typed state in this legacy proto
-		// Successful status RPC indicates the dish is reachable, so report connected
+		// Proto3 uses DISH_STATE_UNKNOWN when firmware omits a stable state. A
+		// successful status RPC confirms reachability, so report connected.
 		dishState = strPtr("connected")
 	}
 
@@ -275,7 +391,7 @@ func mapToSample(statusResp map[string]any, historyResp map[string]any) sample {
 		UplinkBps:      numberPtr(status, "uplink_throughput_bps"),
 		PopPingMS:      numberPtr(status, "pop_ping_latency_ms"),
 		PacketLossPct:  packetLoss,
-		ObstructionPct: numberPercentPtr(obstruction, "fraction_obstructed"),
+		ObstructionPct: obstructionPct,
 		SignalQuality:  numberPtr(status, "snr"),
 		DishState:      dishState,
 		GPSEnabled:     boolPtrOrNil(status, "gps_enabled"),

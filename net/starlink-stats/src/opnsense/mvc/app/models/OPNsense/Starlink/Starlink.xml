@@ -4,10 +4,6 @@
     <description>Starlink plugin settings</description>
     <items>
         <general>
-            <enabled type="BooleanField">
-                <default>1</default>
-                <Required>Y</Required>
-            </enabled>
             <dish_host type="TextField">
                 <default>192.168.100.1</default>
                 <Required>Y</Required>

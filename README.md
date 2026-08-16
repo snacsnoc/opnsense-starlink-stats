@@ -32,15 +32,15 @@ cd ./opnsense-starlink-stats
 
 Output package:
 
-- `/your/path/opnsense-tools/plugins/net/starlink-stats/work/pkg/os-starlink-stats-0.2.pkg`
+- `/your/path/opnsense-tools/plugins/net/starlink-stats/work/pkg/os-starlink-stats-0.3.pkg`
 
 ## Install on OPNsense
 
 Install the latest release from the [Releases](https://github.com/snacsnoc/opnsense-starlink-stats/releases) page or compile yourself:
 
 ```bash
-scp /path/to/os-starlink-stats-0.2.pkg admin@your-opnsense-box:/tmp
-pkg add -f /tmp/os-starlink-stats-0.2.pkg
+scp /path/to/os-starlink-stats-X.pkg admin@your-opnsense-box:/tmp
+pkg add -f /tmp/os-starlink-stats-X.pkg
 service configd restart
 configctl starlink start
 configctl starlink status
@@ -65,7 +65,14 @@ API paths used by UI with an authenticated OPNsense session:
 - `/api/starlink/status/status`
 - `/api/starlink/status/outages?hours=24`
 - `/api/starlink/status/service`
-- `/api/starlink/status/clear`
+- `POST /api/starlink/status/clear`
+- `POST /api/starlink/status/start|stop|restart|enable|disable`
+- `/api/starlink/settings/get` and `POST /api/starlink/settings/set`
+
+Use `--addr` and `--interval` to override the config file. If you do not set these
+flags, the collector reads `dish_host` and `poll_interval` from `/conf/config.xml`.
+If a value is missing or invalid, it uses `192.168.100.1` and polls every 5 seconds.
+The default gRPC port is `9200`.
 
 ## Diagnostics
 
